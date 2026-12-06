@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from chromadb.errors import NotFoundError
 from langchain_chroma import Chroma
 
 from ..config import Settings
@@ -36,8 +37,16 @@ class KnowledgeBase:
             )
         return self._store
 
+    def _rebind_store(self) -> Chroma:
+        self._store = None
+        self._bm25 = None
+        return self.store
+
     def count(self) -> int:
-        return self.store._collection.count()
+        try:
+            return self.store._collection.count()
+        except NotFoundError:
+            return self._rebind_store()._collection.count()
 
     def ensure_ready(self) -> None:
         """Auto-index the bundled sample documents the first time the app runs."""
@@ -53,7 +62,10 @@ class KnowledgeBase:
         # deterministic ids -> re-ingesting the same file updates it instead of duplicating it
         ids = [f"{meta['source']}::{c.metadata['chunk']}" for c in chunks]
         self.delete_source(meta["source"])
-        self.store.add_documents(chunks, ids=ids)
+        try:
+            self.store.add_documents(chunks, ids=ids)
+        except NotFoundError:
+            self._rebind_store().add_documents(chunks, ids=ids)
         self._bm25 = None
         return len(chunks)
 
@@ -65,17 +77,26 @@ class KnowledgeBase:
         return total
 
     def delete_source(self, source: str) -> None:
-        self.store._collection.delete(where={"source": source})
+        try:
+            self.store._collection.delete(where={"source": source})
+        except NotFoundError:
+            self._rebind_store()._collection.delete(where={"source": source})
         self._bm25 = None
 
     def reset(self) -> None:
-        self.store.delete_collection()
+        try:
+            self.store.delete_collection()
+        except NotFoundError:
+            pass
         self._store = None
         self._bm25 = None
 
     # ------------------------------------------------------------------ stats
     def sources(self) -> list[dict]:
-        data = self.store.get(include=["metadatas"])
+        try:
+            data = self.store.get(include=["metadatas"])
+        except NotFoundError:
+            data = self._rebind_store().get(include=["metadatas"])
         seen: dict[str, dict] = {}
         for meta in data["metadatas"]:
             entry = seen.setdefault(meta["source"], {"source": meta["source"], "title": meta.get("title", ""),
@@ -87,11 +108,22 @@ class KnowledgeBase:
     def _keyword_index(self):
         n = self.count()
         if self._bm25 is None or self._bm25[0] != n:
-            data = self.store.get(include=["documents", "metadatas"])
+            try:
+                data = self.store.get(include=["documents", "metadatas"])
+            except NotFoundError:
+                data = self._rebind_store().get(include=["documents", "metadatas"])
             self._bm25 = (n, BM25Index(data["documents"]), data["ids"], data["metadatas"], data["documents"])
         return self._bm25
 
     def search(self, query: str, role: str = "employee", k: int | None = None, fetch_k: int = 8) -> list[Hit]:
+        try:
+            return self._search(query, role=role, k=k, fetch_k=fetch_k)
+        except NotFoundError:
+            self._rebind_store()
+            self.ensure_ready()
+            return self._search(query, role=role, k=k, fetch_k=fetch_k)
+
+    def _search(self, query: str, role: str = "employee", k: int | None = None, fetch_k: int = 8) -> list[Hit]:
         """Hybrid search restricted to documents the role may read (access control happens BEFORE ranking)."""
         self.ensure_ready()
         k = k or self.settings.top_k
