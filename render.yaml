@@ -13,3 +13,5 @@ services:
         value: offline
       - key: NEXUSIQ_DATA_DIR
         value: /app/data/runtime
+      - key: TAVILY_API_KEY
+        sync: false

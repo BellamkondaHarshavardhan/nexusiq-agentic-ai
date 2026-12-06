@@ -156,7 +156,7 @@ The model runs on your machine; NexusIQ continues to use its existing local hash
 
 ### Live web search (optional)
 
-To answer questions with current public information, create a Tavily API key and set `TAVILY_API_KEY` in `.env`. NexusIQ routes public/current questions through Tavily, synthesizes an answer with the configured chat model, and returns numbered citations with clickable source links in the UI and `web_sources` in REST API responses. Without a Tavily key, NexusIQ reports that web search is not configured rather than inventing current information.
+To answer questions with current public information, create a Tavily API key and set `TAVILY_API_KEY` in `.env`. On Render, set `TAVILY_API_KEY` in the service's **Environment** settings; `render.yaml` declares it as a secret that is not synced from the repository. Redeploy after setting or changing it. NexusIQ routes public/current questions through Tavily, synthesizes an answer with the configured chat model, and returns numbered citations with clickable source links in the UI and `web_sources` in REST API responses. Without a Tavily key, NexusIQ reports that web search is not configured rather than inventing current information.
 
 Web queries and result excerpts are sent to Tavily. Do not send confidential company or personal information through web search. Company-policy and company-database questions continue to use their existing access-controlled sources.
 
