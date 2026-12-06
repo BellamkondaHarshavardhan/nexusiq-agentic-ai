@@ -16,6 +16,7 @@ def settings(tmp_path_factory):
         get_settings(),
         llm_provider="offline",
         embedding_provider="offline",
+        tavily_api_key="",
         data_dir=tmp,
         db_path=tmp / "company.db",
         vector_dir=tmp / "chroma",

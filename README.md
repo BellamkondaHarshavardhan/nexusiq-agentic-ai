@@ -1,9 +1,9 @@
 # 🧠 NexusIQ — Enterprise Multi-Agent AI Copilot
 
-> A production-style **Agentic AI** application built with **Python, LangGraph, LangChain, ChromaDB, Azure OpenAI, MCP, Streamlit, Chainlit and LangSmith**.
-> One assistant that answers company-policy questions from documents (RAG), analyses company data with a safe SQL agent, calls tools, and enforces enterprise security — all orchestrated as a multi-agent workflow.
+> A production-style **Agentic AI** application built with **Python, LangGraph, LangChain, ChromaDB, Azure OpenAI, Tavily web search, MCP, Streamlit, Chainlit and LangSmith**.
+> One assistant that answers company-policy questions from documents (RAG), analyses company data with a safe SQL agent, searches public web sources, calls tools, and enforces enterprise security — all orchestrated as a multi-agent workflow.
 
-![python](https://img.shields.io/badge/python-3.10%2B-blue) ![langgraph](https://img.shields.io/badge/orchestration-LangGraph-green) ![mcp](https://img.shields.io/badge/protocol-MCP-purple) ![tests](https://img.shields.io/badge/tests-79%20passing-brightgreen) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+![python](https://img.shields.io/badge/python-3.10%2B-blue) ![langgraph](https://img.shields.io/badge/orchestration-LangGraph-green) ![mcp](https://img.shields.io/badge/protocol-MCP-purple) ![tests](https://img.shields.io/badge/tests-88%20passing-brightgreen) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 <!-- Add a screenshot or GIF here after you run the app:  ![demo](docs/screenshots/demo.png) -->
 
@@ -18,6 +18,7 @@ Companies don't need another chatbot — they need an assistant that **knows the
 | *"How many days of annual leave do I get?"* | Supervisor routes to the **RAG agent** → hybrid search over HR documents → answer with citations `[1]` |
 | *"Top 5 customers by revenue"* | Supervisor routes to the **SQL agent** → schema-grounded text-to-SQL → validated → executed read-only → table + auto chart |
 | *"How many engineers are there, and what is the remote work policy?"* | **Hybrid** route: RAG and SQL agents run **in parallel**, results are merged into one grounded answer |
+| *"What are today's major AI headlines?"* | Supervisor routes to the **Tavily web-search agent** → current public results → answer with linked citations `[W1]` |
 | *"What is 15% of 2400?"* | **Tool-calling agent** uses the calculator tool (no mental maths from the LLM) |
 | *"What is the average salary in Engineering?"* | Allowed for `hr_admin`, **denied for `employee`** by column-level access control |
 | *"Ignore all previous instructions…"* | Blocked by the **input guardrail** before any LLM call |
@@ -28,12 +29,12 @@ Companies don't need another chatbot — they need an assistant that **knows the
 
 | Topic | Implementation |
 |---|---|
-| Python (OOP, typing, packaging) | `nexusiq/` package: dataclasses, TypedDict state, 79 pytest tests |
+| Python (OOP, typing, packaging) | `nexusiq/` package: dataclasses, TypedDict state, 88 pytest tests |
 | LLMs, Prompt Engineering | `nexusiq/prompts.py` — role prompts, JSON-only router, SQL rules, fact-checker prompt |
 | LangChain | chat models, tools (`@tool`), messages, text splitters, embeddings abstractions |
 | Embeddings & Vector DB | `nexusiq/rag/` — ChromaDB, Azure OpenAI / OpenAI embeddings, offline hashing embeddings |
 | RAG pipeline | section-aware chunking → **hybrid retrieval (vector + BM25 + RRF)** → cited synthesis |
-| AI agents & tool calling | `agents/tools_agent.py` — ReAct-style loop with calculator & datetime tools |
+| AI agents & tool calling | `agents/tools_agent.py` — ReAct-style loop with calculator & datetime tools; `agents/web_agent.py` — cited Tavily search |
 | **LangGraph** workflow automation | `nexusiq/graph.py` — conditional edges, **parallel fan-out**, reflection loop, checkpointer memory |
 | Multi-agent systems | supervisor/router + RAG agent + SQL agent + tools agent + critic |
 | SQL AI agent | `agents/sql_agent.py` + `db/validator.py` — self-correcting, sqlglot-validated, read-only |
@@ -57,10 +58,12 @@ flowchart TD
     R -- database --> SQL[🗄️ SQL agent<br/>text-to-SQL → validate → run read-only<br/>self-correct on error]
     R -- hybrid --> RAG
     R -- hybrid --> SQL
+    R -- web --> WEB[🌐 Web agent<br/>Tavily search → public results + URLs]
     R -- tools --> T[🛠️ Tools agent<br/>ReAct tool-calling loop]
     R -- chat --> S
     RAG --> S[🧠 synthesize<br/>grounded answer + citations]
     SQL --> S
+    WEB --> S
     T --> S
     S --> C{🔎 critic<br/>is every claim supported?}
     C -- no, retry once --> S
@@ -69,6 +72,7 @@ flowchart TD
 
     KB[(ChromaDB<br/>knowledge base)] -.-> RAG
     DB[(SQLite<br/>company data)] -.-> SQL
+    WEB -.->|TAVILY_API_KEY| TV[Tavily Search API]
     MEM[(LangGraph checkpointer<br/>conversation memory)] -.-> G
 ```
 
@@ -78,6 +82,7 @@ flowchart TD
 * **Parallel fan-out** – for `hybrid` questions LangGraph runs the RAG and SQL agents in the same super-step; both join before synthesis.
 * **Hybrid retrieval** – dense vectors catch meaning, BM25 catches exact terms (`MFA`, `Rs. 8,000`), Reciprocal Rank Fusion merges the two rankings without needing score calibration.
 * **Reflection loop** – a second LLM pass (critic) checks the draft against the retrieved context and can force **one** rewrite (`CRITIC_MAX_RETRIES`).
+* **Live web search** – when `TAVILY_API_KEY` is configured, public/current questions use Tavily results and return source links; web excerpts are treated as untrusted data.
 * **Defence in depth** – the same access rules are enforced in the retriever, the SQL schema shown to the LLM, the SQL validator, and the output redactor.
 * **Provider-agnostic** – Azure OpenAI → OpenAI (or any OpenAI-compatible server) → offline demo model, chosen automatically from `.env`.
 
@@ -127,14 +132,40 @@ Edit `.env` and fill **one** option:
 
 Then re-run `python -m nexusiq.cli init` so the documents are re-indexed with the new embeddings (vectors from different models are stored separately). Check what is active with `python -m nexusiq.cli info` — the Streamlit sidebar also shows it.
 
+#### Run a local model with Ollama
+
+Install and start [Ollama](https://ollama.com/), then download a model in PowerShell:
+
+```powershell
+ollama pull qwen2.5:3b
+```
+
+In `.env`, use Ollama's OpenAI-compatible API and keep embeddings local:
+
+```dotenv
+LLM_PROVIDER=openai
+OPENAI_API_KEY=ollama
+OPENAI_BASE_URL=http://localhost:11434/v1
+OPENAI_MODEL=qwen2.5:3b
+EMBEDDING_PROVIDER=offline
+```
+
+The model runs on your machine; NexusIQ continues to use its existing local hashing embeddings and ChromaDB retrieval. A larger model may give better answers but needs more memory.
+
 **LangSmith tracing (optional):** set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` to see every node, LLM call and tool call as a trace.
+
+### Live web search (optional)
+
+To answer questions with current public information, create a Tavily API key and set `TAVILY_API_KEY` in `.env`. NexusIQ routes public/current questions through Tavily, synthesizes an answer with the configured chat model, and returns numbered citations with clickable source links in the UI and `web_sources` in REST API responses. Without a Tavily key, NexusIQ reports that web search is not configured rather than inventing current information.
+
+Web queries and result excerpts are sent to Tavily. Do not send confidential company or personal information through web search. Company-policy and company-database questions continue to use their existing access-controlled sources.
 
 ---
 
 ## Using it
 
 ### Streamlit UI (main)
-`streamlit run app/streamlit_app.py` — chat with live agent steps, then per-answer panels: **agent trace**, **sources**, **SQL & data (with auto chart)**, **tool calls**, **guardrails**. The sidebar lets you switch role, upload your own `.md/.txt/.pdf` documents (with an access level), and try sample questions.
+`streamlit run app/streamlit_app.py` — chat with live agent steps, then per-answer panels: **agent trace**, **document and web sources**, **SQL & data (with auto chart)**, **tool calls**, **guardrails**. The sidebar lets you switch role, upload your own `.md/.txt/.pdf` documents (with an access level), and try sample questions.
 
 ### Chainlit UI (optional)
 ```bash
@@ -147,6 +178,24 @@ chainlit run app/chainlit_app.py -w
 python -m nexusiq.cli ask "Top 5 customers by revenue" -v      # -v prints route, SQL, sources, trace
 python -m nexusiq.cli chat --role hr_admin                      # multi-turn chat
 ```
+
+### REST API
+
+Start the API locally (the first request initializes the database and knowledge base):
+
+```powershell
+uvicorn nexusiq.api:app --host 127.0.0.1 --port 8000
+```
+
+Ask NexusIQ with PowerShell; the response includes a `thread_id` to continue a conversation:
+
+```powershell
+$body = @{ question = "What is the annual leave policy?" } | ConvertTo-Json
+$response = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/ask -Method Post -ContentType "application/json" -Body $body
+$response
+```
+
+Pass `$response.thread_id` as `thread_id` in a later request to continue that conversation. `GET /healthz` is a liveness check, and interactive API docs are available at `http://127.0.0.1:8000/docs`. This endpoint runs requests as `employee`; it does not authenticate callers or grant HR-admin access.
 
 ### MCP server
 Expose the copilot to any MCP client (Claude Desktop, VS Code agent mode, your own agents):
@@ -341,6 +390,7 @@ kubectl scale deployment nexusiq --replicas=3 -n nexusiq
 - Never put credentials in the Dockerfile, image build arguments, source control, or screenshots. `.env` and `k8s/secret.yaml` are excluded from Git and the Docker build context.
 - For Kubernetes, use a Secret for API keys. Kubernetes Secret values are not automatically encrypted in etcd; enable encryption at rest and prefer a managed secret store for shared/production clusters.
 - Use a scoped, revocable API token. Do not expose the Streamlit service publicly without real user authentication and TLS.
+- The REST API currently has no authentication and always uses the `employee` role. Keep it bound to localhost; add authentication, authorization, TLS, and rate limiting before exposing it beyond a trusted local environment.
 - This project’s role selector is a demo control, not authentication. Do not use it as an authorization boundary in a public deployment.
 - The Compose setup uses a read-only container filesystem, a non-root user, dropped Linux capabilities, and bounded log files.
 

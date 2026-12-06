@@ -7,7 +7,7 @@ from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
 RESET = {"__reset__": True}
-ROUTES = ("knowledge", "database", "hybrid", "tools", "chat")
+ROUTES = ("knowledge", "database", "hybrid", "web", "tools", "chat")
 
 
 def merge_trace(left: list[dict] | None, right: list[dict] | None) -> list[dict]:
@@ -32,6 +32,7 @@ class AgentState(TypedDict, total=False):
     block_reason: str
     rag: dict
     sql: dict
+    web: dict
     tools: dict
     draft_answer: str
     final_answer: str

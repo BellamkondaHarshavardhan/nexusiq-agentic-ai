@@ -51,6 +51,7 @@ class Settings:
     openai_model: str
     openai_embedding_model: str
     openai_base_url: str
+    tavily_api_key: str
     llm_temperature: float | None
     # Retrieval / SQL / critic tuning
     top_k: int
@@ -133,6 +134,7 @@ def get_settings() -> Settings:
         openai_model=_env("OPENAI_MODEL", "gpt-4o-mini"),
         openai_embedding_model=_env("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
         openai_base_url=openai_base,
+        tavily_api_key=_env("TAVILY_API_KEY"),
         llm_temperature=_temperature(),
         top_k=_int("RETRIEVAL_TOP_K", 4),
         sql_max_rows=_int("SQL_MAX_ROWS", 50),

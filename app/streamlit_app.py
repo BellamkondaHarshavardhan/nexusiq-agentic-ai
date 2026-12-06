@@ -18,6 +18,7 @@ st.set_page_config(page_title="NexusIQ - Enterprise AI Copilot", page_icon="🧠
 NODE_LABELS = {
     "guard_input": "🛡️ Input guardrail", "rewrite": "✏️ Query rewrite", "router": "🧭 Supervisor / router",
     "rag_agent": "📚 RAG agent", "sql_agent": "🗄️ SQL agent", "tools_agent": "🛠️ Tools agent",
+    "web_agent": "🌐 Web search",
     "synthesize": "🧠 Answer synthesis", "critic": "🔎 Self-critic", "finalize": "🔒 Output guardrail",
 }
 SAMPLES = {
@@ -25,6 +26,10 @@ SAMPLES = {
         "How many days of annual leave do I get?",
         "What is the password policy and is MFA required?",
         "What is the hotel limit for business travel?",
+    ],
+    "🌐 Live web search": [
+        "What are the latest developments in AI?",
+        "What is the current population of Tokyo?",
     ],
     "🗄️ Company data (SQL agent)": [
         "Top 5 customers by revenue",
@@ -70,6 +75,13 @@ def render_details(result: dict) -> None:
                 st.markdown(f"**[{s['id']}] {s['section']}** · `{s['source']}` · access `{s['access']}` "
                             f"· vector rank {s['vector_rank'] or '-'} / keyword rank {s['keyword_rank'] or '-'}")
                 st.caption(s["text"])
+    if result.get("web_sources"):
+        with st.expander(f"🌐 Web sources ({len(result['web_sources'])})"):
+            for source in result["web_sources"]:
+                st.link_button(f"[{source['id']}] {source['title']}", source["url"])
+                if source.get("published_date"):
+                    st.caption(f"Published: {source['published_date']}")
+                st.caption(source["content"])
     sql = result.get("sql") or {}
     if sql.get("query"):
         with st.expander("🗄️ SQL & data"):

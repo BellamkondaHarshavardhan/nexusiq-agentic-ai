@@ -36,6 +36,14 @@ def build_context(state: dict) -> str:
         calls = "\n".join(f"- {c['tool']}({c['args']}) = {c['output']}" for c in tools.get("calls", []))
         parts.append(f"TOOL RESULT:\n{calls or tools.get('answer', '')}")
 
+    web = state.get("web") or {}
+    if web.get("error"):
+        parts.append(f"WEB SEARCH STATUS:\n{web['error']}")
+    elif route == "web" and web.get("context"):
+        parts.append("WEB SEARCH CONTEXT:\n" + web["context"])
+    elif route == "web":
+        parts.append("WEB SEARCH STATUS:\nNo public web results were found.")
+
     if route == "chat":
         parts.append("ROUTE: chat\n(The user is making small talk. Reply warmly and briefly mention what you can do.)")
     return "\n\n".join(parts)
@@ -55,9 +63,12 @@ def critic(state: dict, ctx: AgentContext) -> dict:
     """Reflection: a second LLM pass checks the draft against the retrieved context and can force one rewrite."""
     sql = state.get("sql") or {}
     rag = state.get("rag") or {}
-    verifiable = state.get("route") in ("knowledge", "database", "hybrid") and not sql.get("denied") and (
-        bool(rag.get("context")) or (bool(sql) and not sql.get("error"))
-    )
+    web = state.get("web") or {}
+    verifiable = (
+        state.get("route") in ("knowledge", "database", "hybrid") and not sql.get("denied") and (
+            bool(rag.get("context")) or (bool(sql) and not sql.get("error"))
+        )
+    ) or (state.get("route") == "web" and bool(web.get("context")))
     if not verifiable:
         return {"critic": {"skipped": True, "retry": False, "grounded": True, "issues": ""},
                 "_detail": "skipped - nothing retrieved to verify against"}

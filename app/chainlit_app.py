@@ -24,7 +24,9 @@ async def start() -> None:
     cl.user_session.set("role", settings["role"])
     cl.user_session.set("thread_id", engine.new_thread())
     mode = "offline demo mode" if engine.settings.is_offline else engine.settings.llm_label
-    await cl.Message(content=f"👋 I'm **NexusIQ**. Ask me about company policies, company data, or both.\n\n_Running on: {mode}_").send()
+    await cl.Message(
+        content=f"👋 I'm **NexusIQ**. Ask me about company policies, company data, or public web information when configured.\n\n_Running on: {mode}_"
+    ).send()
 
 
 @cl.on_settings_update
@@ -48,4 +50,9 @@ async def on_message(message: cl.Message) -> None:
         elements.append(cl.Text(name="SQL used", content=f"```sql\n{sql['query']}\n```", display="inline"))
     for src in result.get("sources", [])[:3]:
         elements.append(cl.Text(name=f"[{src['id']}] {src['source']}", content=src["text"], display="inline"))
+    for src in result.get("web_sources", [])[:5]:
+        title, url = src["title"], src["url"]
+        elements.append(
+            cl.Text(name=src["id"], content=f"[{title}]({url})\n\n{src['content']}", display="inline")
+        )
     await cl.Message(content=result["answer"], elements=elements).send()

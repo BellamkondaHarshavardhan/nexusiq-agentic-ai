@@ -49,7 +49,9 @@ def _classify(q: str) -> tuple[str, str]:
         return "hybrid", "Needs both policy documents and numbers from the database."
     if db:
         return "database", "Asks for figures that live in the company database."
-    return "knowledge", "Answerable from the company documents."
+    if kb:
+        return "knowledge", "Answerable from the company documents."
+    return "web", "Needs public information outside the company documents and database."
 
 
 def _where_word(ql: str, word: str) -> bool:
@@ -140,7 +142,7 @@ def _sql_for(question: str) -> str:
 
 
 def _section(text: str, header: str) -> str:
-    match = re.search(rf"^{re.escape(header)}:\s*\n?(.*?)(?=^\s*(?:QUESTION|KNOWLEDGE CONTEXT|DATABASE RESULT|TOOL RESULT|POLICY NOTE|REVISION NOTE):|\Z)",
+    match = re.search(rf"^{re.escape(header)}:\s*\n?(.*?)(?=^\s*(?:QUESTION|KNOWLEDGE CONTEXT|DATABASE RESULT|WEB SEARCH CONTEXT|WEB SEARCH STATUS|TOOL RESULT|POLICY NOTE|REVISION NOTE):|\Z)",
                       text, flags=re.S | re.M)
     return match.group(1).strip() if match else ""
 
@@ -241,6 +243,8 @@ class OfflineChatModel(BaseChatModel):
         question = _section(user_text, "QUESTION")
         knowledge = _section(user_text, "KNOWLEDGE CONTEXT")
         database = _section(user_text, "DATABASE RESULT")
+        web = _section(user_text, "WEB SEARCH CONTEXT")
+        web_status = _section(user_text, "WEB SEARCH STATUS")
         tool = _section(user_text, "TOOL RESULT")
         policy = _section(user_text, "POLICY NOTE")
 
@@ -262,6 +266,15 @@ class OfflineChatModel(BaseChatModel):
                     parts.append(f"**From the company database:** {label.replace('_', ' ')} = **{value}**.")
                 else:
                     parts.append("**From the company database:**\n" + "\n".join(table))
+        if web:
+            snippets = [
+                line.strip() for line in web.splitlines()
+                if line.strip() and not line.startswith(("[W", "URL:", "Published:"))
+            ]
+            if snippets:
+                parts.append(f"**From public web search:** {snippets[0]} [W1]")
+        elif web_status:
+            parts.append(web_status)
         if tool:
             parts.append(tool)
         if not parts:

@@ -19,7 +19,7 @@ def guard_input(state: dict, ctx: AgentContext) -> dict:
         "role": get_policy(state.get("role")).role,
         "route": "", "route_reasoning": "",
         "blocked": not verdict.allowed, "block_reason": verdict.reason,
-        "rag": {}, "sql": {}, "tools": {}, "critic": {}, "retries": 0, "redactions": [],
+        "rag": {}, "sql": {}, "web": {}, "tools": {}, "critic": {}, "retries": 0, "redactions": [],
         "draft_answer": "", "final_answer": "",
         "trace": [RESET],
     }
@@ -68,6 +68,7 @@ def dispatch(state: dict) -> list[str]:
         "knowledge": ["rag_agent"],
         "database": ["sql_agent"],
         "hybrid": ["rag_agent", "sql_agent"],
+        "web": ["web_agent"],
         "tools": ["tools_agent"],
     }.get(state.get("route", ""), ["synthesize"])
 

@@ -117,6 +117,11 @@ def ask_nexusiq(question: str, role: str = "employee") -> str:
     result = _copilot().ask(question, thread_id=_copilot().new_thread(), role=role)
     sources = sorted({s["source"] for s in result.get("sources", [])})
     footer = f"\n\n(route: {result.get('route')}; sources: {', '.join(sources) or 'n/a'})"
+    web_sources = result.get("web_sources", [])
+    if web_sources:
+        footer += "\n(web sources: " + "; ".join(
+            f"{source['title']} - {source['url']}" for source in web_sources
+        ) + ")"
     return result["answer"] + footer
 
 

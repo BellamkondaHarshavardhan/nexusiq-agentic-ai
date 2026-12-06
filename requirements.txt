@@ -10,6 +10,8 @@ mcp>=1.9,<3                       # Model Context Protocol (server + client)
 
 # --- App / utilities ---
 streamlit>=1.50,<2
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
 sqlglot>=25                       # SQL parsing for the read-only safety validator
 pydantic>=2.5
 python-dotenv>=1.0

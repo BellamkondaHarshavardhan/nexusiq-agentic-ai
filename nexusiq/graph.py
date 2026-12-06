@@ -21,6 +21,7 @@ from .agents.context import AgentContext
 from .agents.rag_agent import rag_agent
 from .agents.sql_agent import sql_agent
 from .agents.tools_agent import tools_agent
+from .agents.web_agent import web_agent
 from .config import Settings, get_settings
 from .db import Database
 from .llm import get_chat_model
@@ -53,6 +54,7 @@ def build_graph(ctx: AgentContext, checkpointer=None):
     g.add_node("router", _node("router", supervisor.router, ctx))
     g.add_node("rag_agent", _node("rag_agent", rag_agent, ctx))
     g.add_node("sql_agent", _node("sql_agent", sql_agent, ctx))
+    g.add_node("web_agent", _node("web_agent", web_agent, ctx))
     g.add_node("tools_agent", _node("tools_agent", tools_agent, ctx))
     g.add_node("synthesize", _node("synthesize", answer.synthesize, ctx))
     g.add_node("critic", _node("critic", answer.critic, ctx))
@@ -61,8 +63,8 @@ def build_graph(ctx: AgentContext, checkpointer=None):
     g.add_edge(START, "guard_input")
     g.add_conditional_edges("guard_input", supervisor.after_guard, ["rewrite", "finalize"])
     g.add_edge("rewrite", "router")
-    g.add_conditional_edges("router", supervisor.dispatch, ["rag_agent", "sql_agent", "tools_agent", "synthesize"])
-    for agent in ("rag_agent", "sql_agent", "tools_agent"):
+    g.add_conditional_edges("router", supervisor.dispatch, ["rag_agent", "sql_agent", "web_agent", "tools_agent", "synthesize"])
+    for agent in ("rag_agent", "sql_agent", "web_agent", "tools_agent"):
         g.add_edge(agent, "synthesize")
     g.add_edge("synthesize", "critic")
     g.add_conditional_edges("critic", answer.after_critic, ["synthesize", "finalize"])
@@ -125,7 +127,7 @@ class NexusIQ:
             if event["type"] == "error":
                 return {"answer": "Sorry, something went wrong while processing your request. "
                                   f"Please check your API configuration. ({event['error']})",
-                        "error": event["error"], "route": "", "sources": [], "sql": {}, "tools": {}, "trace": [],
+                        "error": event["error"], "route": "", "sources": [], "web_sources": [], "sql": {}, "tools": {}, "trace": [],
                         "critic": {}, "redactions": [], "blocked": False, "role": role, "question": question}
         raise RuntimeError("graph produced no result")
 
@@ -140,6 +142,7 @@ class NexusIQ:
             "blocked": state.get("blocked", False),
             "block_reason": state.get("block_reason", ""),
             "sources": (state.get("rag") or {}).get("hits", []),
+            "web_sources": (state.get("web") or {}).get("results", []),
             "sql": state.get("sql") or {},
             "tools": state.get("tools") or {},
             "critic": state.get("critic") or {},

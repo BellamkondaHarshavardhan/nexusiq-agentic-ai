@@ -65,6 +65,38 @@ def test_unanswerable_question_does_not_hallucinate(engine):
     assert "Paris" not in result["answer"]
 
 
+def test_web_route_returns_cited_sources(settings, engine, monkeypatch):
+    monkeypatch.setattr(
+        "nexusiq.agents.web_agent.tavily_search",
+        lambda _query, _key: {
+            "query": "What is the capital of France?",
+            "results": [{
+                "title": "Capital of France",
+                "url": "https://example.com/france",
+                "content": "Paris is the capital of France.",
+                "published_date": "2026-12-01",
+            }],
+        },
+    )
+    app = NexusIQ(settings, llm=OfflineChatModel(), kb=engine.kb, db=engine.db)
+
+    result = app.ask("What is the capital of France?", app.new_thread())
+
+    assert result["route"] == "web"
+    assert result["web_sources"][0]["id"] == "W1"
+    assert "Paris is the capital of France" in result["answer"]
+    assert "[W1]" in result["answer"]
+    assert "web_agent" in [entry["node"] for entry in result["trace"]]
+
+
+def test_web_route_explains_when_tavily_is_not_configured(engine):
+    result = engine.ask("What is the capital of France?", engine.new_thread())
+
+    assert result["route"] == "web"
+    assert not result["web_sources"]
+    assert "TAVILY_API_KEY" in result["answer"]
+
+
 def test_conversation_memory_and_per_turn_trace_reset(engine):
     thread = engine.new_thread()
     first = engine.ask("How many employees are in Engineering?", thread)
